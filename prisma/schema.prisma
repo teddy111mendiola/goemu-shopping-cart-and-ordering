@@ -1,0 +1,350 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  SUPPORT
+}
+
+enum OrderStatus {
+  SUBMITTED
+  QUALIFYING
+  QUALIFIED
+  QUALIFICATION_FAILED
+  APPOINTMENT_REQUIRED
+  APPOINTMENT_SCHEDULED
+  TECH_VISIT_COMPLETE
+  PENDING_ACTIVATION
+  PROVISIONING
+  ACTIVATED
+  COMPLETE
+  CANCELLED
+  FAILED
+  EXCEPTION
+}
+
+enum ProductType {
+  NBN
+  MOBILE
+  CLOUDTALK
+  IT_SERVICES
+}
+
+enum ServiceStatus {
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+  PENDING
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         UserRole  @default(CUSTOMER)
+  customer     Customer?
+  sessions     Session[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([email])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([refreshToken])
+}
+
+// ============================================
+// CUSTOMER
+// ============================================
+
+model Customer {
+  id     String  @id @default(cuid())
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Company/Business Information
+  companyName String?
+  abn         String?
+  industry    String? @default("default")
+
+  // Contact Information
+  phone String?
+
+  // Address
+  street   String?
+  suburb   String?
+  state    String?
+  postcode String?
+
+  // External System IDs
+  splynxId                Int?    @unique
+  stripeCustomerId        String? @unique
+  pendingPaymentMethodId  String? // Stored at signup; cleared after Stripe setup on approval
+  splynxStatus            String  @default("new")
+
+  // Relationships
+  orders            Order[]
+  services          Service[]
+  nbnQualifications NBNQualification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([splynxId])
+  @@index([stripeCustomerId])
+}
+
+// ============================================
+// ORDERS
+// ============================================
+
+model Order {
+  id          String @id @default(cuid())
+  orderNumber String @unique
+
+  // Customer
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // Order Details
+  productType   ProductType
+  status        OrderStatus          @default(SUBMITTED)
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+
+  // Pricing
+  subtotal Float
+  tax      Float @default(0)
+  total    Float
+
+  // Payment
+  payments Payment[]
+
+  // Product-Specific Data (JSON)
+  metadata Json? // Store product-specific data (NBN address, plan details, etc.)
+
+  // External System IDs
+  providerOrderId String? // Leaptel order ID, etc.
+  splynxServiceId Int?
+
+  // Notes
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([orderNumber])
+  @@index([status])
+  @@index([productType])
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Item Details
+  productId   String? // Optional: link to Product model if needed
+  name        String
+  description String?
+  quantity    Int     @default(1)
+  price       Float
+
+  // Item-Specific Data (JSON)
+  metadata Json? // Store item-specific config (plan details, add-ons, etc.)
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  notes      String?
+  changedBy  String? // User ID or "system"
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+// ============================================
+// SERVICES (Active Customer Services)
+// ============================================
+
+model Service {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // Service Details
+  productType ProductType
+  name        String
+  description String?
+  status      ServiceStatus @default(PENDING)
+
+  // Pricing
+  monthlyPrice Float
+  setupFee     Float @default(0)
+
+  // Service-Specific Data (JSON)
+  metadata Json? // NBN details, mobile number, CloudTalk tenant ID, etc.
+
+  // External System IDs
+  splynxServiceId   Int?
+  providerServiceId String? // Leaptel service ID, Thirdlane tenant ID, etc.
+
+  // Dates
+  activatedAt DateTime?
+  suspendedAt DateTime?
+  cancelledAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([productType])
+  @@index([status])
+}
+
+// ============================================
+// PAYMENTS
+// ============================================
+
+model Payment {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Payment Details
+  amount   Float
+  currency String        @default("AUD")
+  status   PaymentStatus @default(PENDING)
+
+  // Gateway Information
+  gateway    String  @default("stripe") // "stripe", "splynx", etc.
+  gatewayRef String? // Stripe payment_intent_id, etc.
+
+  // Payment Method
+  paymentMethod String? // "card", "direct_debit", etc.
+  lastFour      String? // Last 4 digits of card
+
+  // Dates
+  paidAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@index([gatewayRef])
+}
+
+// ============================================
+// NBN QUALIFICATION
+// ============================================
+
+model NBNQualification {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // Address
+  address  String
+  suburb   String
+  state    String
+  postcode String
+
+  // Qualification Results
+  qualified  Boolean @default(false)
+  locationId String? // NBN Location ID
+  technology String? // "FTTP", "FTTC", "HFC", "Fixed Wireless", etc.
+  speedTiers Json? // Available speed tiers
+
+  // Provider Data
+  providerData Json? // Raw response from Leaptel
+
+  // Metadata
+  qualifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([locationId])
+}
+
+// ============================================
+// PRODUCTS (Optional - for catalog)
+// ============================================
+
+model Product {
+  id          String      @id @default(cuid())
+  name        String
+  description String?
+  productType ProductType
+  price       Float
+  stock       Int         @default(0)
+  active      Boolean     @default(true)
+
+  // External System Mappings
+  splynxTariffId Int? // Maps to Splynx tariff ID (e.g., 5 for "link lite")
+  supplierPlanId String? // Maps to supplier plan ID (e.g., Leaptel plan ID for NBN 100/40)
+
+  // Product-Specific Data (JSON)
+  metadata Json? // Plan details, features, etc.
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productType])
+  @@index([active])
+  @@index([splynxTariffId])
+  @@index([supplierPlanId])
+}

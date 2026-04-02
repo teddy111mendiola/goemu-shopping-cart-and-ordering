@@ -1,0 +1,46 @@
+{
+  "name": "goemu",
+  "version": "1.0.0",
+  "description": "Shopping cart and ordering system monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:all": "concurrently -n \"backend,frontend,prisma\" -c \"blue,magenta,green\" \"npm run dev -w @goemu/backend\" \"npm run dev -w @goemu/frontend\" \"npx prisma studio\"",
+    "dev:backend": "npm run dev -w @goemu/backend",
+    "dev:frontend": "npm run dev -w @goemu/frontend",
+    "dev:prisma": "npx prisma studio",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "eslint . --ext .ts,.tsx",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:seed": "prisma db seed",
+    "test": "npm run test -w @goemu/backend && npm run test -w @goemu/frontend",
+    "test:backend": "npm run test -w @goemu/backend",
+    "test:frontend": "npm run test -w @goemu/frontend",
+    "test:coverage": "npm run test:coverage -w @goemu/backend && npm run test:coverage -w @goemu/frontend"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^8.50.0",
+    "prettier": "^3.0.0",
+    "prisma": "^5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.2.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0"
+  }
+}

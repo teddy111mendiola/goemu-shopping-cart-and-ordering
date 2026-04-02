@@ -1,0 +1,7 @@
+# This file ensures the public directory is tracked in git
+# Place your static assets here:
+# - favicon.ico
+# - logo.png
+# - images/
+# - fonts/
+# - manifest.json

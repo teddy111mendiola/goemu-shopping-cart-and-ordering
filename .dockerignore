@@ -1,0 +1,39 @@
+# Dependencies - installed fresh in container
+node_modules/
+**/node_modules/
+
+# Build artifacts - built fresh in container
+dist/
+**/dist/
+build/
+
+# Local env files - injected at runtime via docker-compose
+.env
+.env.local
+.env.*.local
+
+# Git
+.git/
+.gitignore
+
+# Dev tooling
+.vscode/
+.idea/
+*.log
+
+# Test/scripts not needed in image
+scripts/
+docs/
+
+# Docker config files not needed in image (but entrypoint.sh/nginx.conf ARE needed)
+docker/.env
+docker/.env.example
+docker/docker-compose.yml
+docker/DEPLOY.md
+
+# Prisma Studio
+.prisma/
+
+# OS
+.DS_Store
+Thumbs.db
